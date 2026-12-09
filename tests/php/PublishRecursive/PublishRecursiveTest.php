@@ -2,13 +2,8 @@
 
 namespace SilverStripe\Versioned\Tests\PublishRecursive;
 
-use PHPUnit\Framework\Attributes\DataProvider;
-use SilverStripe\Core\Config\Config;
 use SilverStripe\Dev\SapphireTest;
-use SilverStripe\i18n\i18n;
-use SilverStripe\ORM\FieldType\DBDatetime;
 use SilverStripe\ORM\Queries\SQLSelect;
-use SilverStripe\Versioned\ChangeSet;
 use SilverStripe\Versioned\RecursivePublishable;
 use SilverStripe\Versioned\Tests\PublishRecursive\TestPage;
 use SilverStripe\Versioned\Versioned;
@@ -51,9 +46,8 @@ class PublishRecursiveTest extends SapphireTest
         PublishHooksExtension::reset();
     }
 
-    public function testPublishRecursiveCreatesInferredChangeSet(): void
+    public function testPublishRecursiveHooks(): void
     {
-        Config::modify()->set(RecursivePublishable::class, 'create_inferred_changesets', true);
         $page = TestPage::create();
         $page->Title = 'Page';
         $page->write();
@@ -61,41 +55,7 @@ class PublishRecursiveTest extends SapphireTest
         $this->assertTrue($page->publishRecursive());
 
         $this->assertTrue($page->isPublished());
-        $this->assertSame(1, ChangeSet::get()->filter('IsInferred', true)->count());
-    }
-
-    public function testPublishRecursiveWithoutInferredChangeSet(): void
-    {
-        Config::modify()->set(RecursivePublishable::class, 'create_inferred_changesets', false);
-        $page = TestPage::create();
-        $page->Title = 'Page';
-        $page->write();
-
-        $this->assertTrue($page->publishRecursive());
-
-        $this->assertTrue($page->isPublished());
-        $this->assertSame(0, ChangeSet::get()->count());
-    }
-
-    #[DataProvider('provideCreateInferredChangeSets')]
-    public function testPublishRecursiveHooks(bool $createInferredChangeSets): void
-    {
-        Config::modify()->set(RecursivePublishable::class, 'create_inferred_changesets', $createInferredChangeSets);
-        $page = TestPage::create();
-        $page->Title = 'Page';
-        $page->write();
-
-        $this->assertTrue($page->publishRecursive());
-
         $this->assertSame(['before', 'after'], PublishHooksExtension::$calls);
-    }
-
-    public static function provideCreateInferredChangeSets(): array
-    {
-        return [
-            'inferred ChangeSet' => [true],
-            'no ChangeSet' => [false],
-        ];
     }
 
     /**
@@ -105,10 +65,8 @@ class PublishRecursiveTest extends SapphireTest
      *
      * @throws ValidationException
      */
-    #[DataProvider('provideCreateInferredChangeSets')]
-    public function testPublishRecursiveVersionTiming(bool $createInferredChangeSets): void
+    public function testPublishRecursiveVersionTiming()
     {
-        Config::modify()->set(RecursivePublishable::class, 'create_inferred_changesets', $createInferredChangeSets);
         /** @var SlowDummyObject|Versioned $object */
         $object = SlowDummyObject::create();
         $object->Title = 'Slow Object';
@@ -153,53 +111,5 @@ class PublishRecursiveTest extends SapphireTest
         $this->assertNotEmpty($parentEdit);
         $this->assertNotEmpty($objectEdit);
         $this->assertEquals($parentEdit, $objectEdit);
-    }
-
-    /**
-     * @dataProvider inferredTitleLocaleProvider
-     *
-     * @see https://github.com/silverstripe/silverstripe-versioned/issues/539
-     */
-    public function testPublishRecursiveTruncatesInferredTitle(
-        string $locale,
-        string $title,
-        string $expectedTitleSnippet
-    ): void {
-        Config::modify()->set(RecursivePublishable::class, 'create_inferred_changesets', true);
-        i18n::with_locale($locale, function () use ($title, $expectedTitleSnippet): void {
-            $page = TestPage::create();
-            $page->Title = $title;
-            $page->write();
-
-            DBDatetime::withFixedNow('2020-12-24 12:00:00', function () use ($expectedTitleSnippet, $page): void {
-                $created = DBDatetime::now()->Nice();
-                $page->publishRecursive();
-
-                /** @var ChangeSet $changeset */
-                $changeset = ChangeSet::get()->orderBy('"ChangeSet"."ID" DESC')->first();
-                $this->assertNotEmpty($changeset);
-
-                $this->assertStringContainsString($expectedTitleSnippet, $changeset->Name);
-                $this->assertStringContainsString('…', $changeset->Name);
-                $this->assertStringContainsString($created, $changeset->Name);
-                $this->assertLessThanOrEqual(255, mb_strlen($changeset->Name));
-            });
-        });
-    }
-
-    public static function inferredTitleLocaleProvider(): array
-    {
-        return [
-            'English' => [
-                'en',
-                "To be, or not to be: that is the question: Whether 'tis nobler in the mind to suffer the slings and arrows of outrageous fortune, or to take arms against a sea of troubles and by opposing end them. To die, to sleep—no more.",
-                "To be, or not to be: that is the question: Whether 'tis nobler in the mind to suffer the slings and arrows of outrageous fortune",
-            ],
-            'Czech' => [
-                'cs',
-                'Být, či nebýt — to je otázka: zda je pro ducha ušlechtilejší trpělivě snášet šípy a střely rozzuřeného osudu, anebo se ozbrojen postavit proti moři lidských strastí a odporem je konečně ukončit. Zemřít, usnout — nic víc.',
-                'Být, či nebýt — to je otázka: zda je pro ducha ušlechtilejší trpělivě snášet šípy a střely rozzuřeného osudu',
-            ],
-        ];
     }
 }

@@ -13,10 +13,9 @@ use SilverStripe\ORM\DB;
 use SilverStripe\ORM\UnexpectedDataException;
 
 /**
- * Publishes a record and its owned records without ChangeSet or ChangeSetItem records.
+ * Publishes a record and its owned records.
  *
- * {@see ChangeSetItem} uses the same per-record logic, so a campaign publish and a recursive publish
- * change the same records.
+ * The ChangeSetItem class in silverstripe/campaign-admin uses the same per-record logic.
  *
  * Extensions can change the type of change for a record with an updateChangeType() method.
  * The method has these parameters:
@@ -28,8 +27,7 @@ use SilverStripe\ORM\UnexpectedDataException;
  * - bool $isRoot: true for the record being published, false for the records it owns
  *
  * Extensions can react to a publish with an onAfterPublishRecords() method. It runs after the publish
- * transaction ends, so an exception from it does not undo the publish. It does not run when
- * RecursivePublishable.create_inferred_changesets is true. The method has these parameters:
+ * transaction ends, so an exception from it does not undo the publish. The method has these parameters:
  * - DataObject $root: the record being published
  * - array<int, array{record: DataObject, changeType: string}> $changes: one item for each record that
  *   was checked, $root first. Records with no change are included. 'changeType' is one of the CHANGE_*
@@ -116,7 +114,6 @@ class RecursivePublisher
     /**
      * Find the records that must change when a record changes.
      *
-     * @internal Shared with {@see ChangeSetItem}
      * @param string $changeType The change type of the record, see the CHANGE_* constants
      * @return SS_List<DataObject>
      * @throws UnexpectedDataException
@@ -180,11 +177,9 @@ class RecursivePublisher
     /**
      * Compare a draft and a live version number.
      *
-     * @internal Shared with {@see ChangeSetItem}
-     * @param int|string|null $draftVersion
-     * @param int|string|null $liveVersion
+     * This does not run the updateChangeType() extension hook.
      */
-    public function getChangeTypeForVersions($draftVersion, $liveVersion): string
+    public function getChangeTypeForVersions(int|string|null $draftVersion, int|string|null $liveVersion): string
     {
         if ($draftVersion == $liveVersion) {
             return RecursivePublisher::CHANGE_NONE;
@@ -201,7 +196,6 @@ class RecursivePublisher
     /**
      * Apply a change to a single record. This is not recursive.
      *
-     * @internal Shared with {@see ChangeSetItem}
      * @throws LogicException
      */
     public function enactChange(string $class, int $id, string $changeType): void

@@ -6,18 +6,13 @@ use BadMethodCallException;
 use LogicException;
 use RuntimeException;
 use PHPUnit\Framework\Attributes\DataProvider;
-use SilverStripe\Core\Config\Config;
 use SilverStripe\Dev\SapphireTest;
 use SilverStripe\Dev\State\FixtureTestState;
 use SilverStripe\ORM\DataObject;
 use SilverStripe\ORM\DB;
 use SilverStripe\ORM\FieldType\DBDatetime;
-use SilverStripe\Versioned\ChangeSet;
-use SilverStripe\Versioned\ChangeSetItem;
-use SilverStripe\Versioned\RecursivePublishable;
 use SilverStripe\Versioned\RecursivePublisher;
 use SilverStripe\Versioned\Tests\RecursivePublisherTest\AfterPublishExtension;
-use SilverStripe\Versioned\Tests\RecursivePublisherTest\ChangeSetItemHookExtension;
 use SilverStripe\Versioned\Tests\RecursivePublisherTest\UpdateChangeTypeExtension;
 use SilverStripe\Versioned\Tests\VersionedCascadeDeletesTest\ChildObject;
 use SilverStripe\Versioned\Tests\VersionedCascadeDeletesTest\GrandChildObject;
@@ -40,8 +35,7 @@ use SilverStripe\Versioned\Tests\VersionedOwnershipTest\UnversionedOwner;
 use SilverStripe\Versioned\Versioned;
 
 /**
- * Tests the RecursivePublisher service. Records are published through publishRecursive() with
- * the create_inferred_changesets switch off.
+ * Tests the RecursivePublisher service. Records are published through publishRecursive().
  */
 class RecursivePublisherTest extends SapphireTest
 {
@@ -74,7 +68,6 @@ class RecursivePublisherTest extends SapphireTest
 
     protected static $required_extensions = [
         RecursivePublisher::class => [UpdateChangeTypeExtension::class, AfterPublishExtension::class],
-        ChangeSetItem::class => [ChangeSetItemHookExtension::class],
     ];
 
     protected function setUp(): void
@@ -84,8 +77,6 @@ class RecursivePublisherTest extends SapphireTest
         Versioned::set_stage(Versioned::DRAFT);
         UpdateChangeTypeExtension::reset();
         AfterPublishExtension::reset();
-        ChangeSetItemHookExtension::$calls = 0;
-        Config::modify()->set(RecursivePublishable::class, 'create_inferred_changesets', false);
 
         // Automatically publish any object named *_published
         /** @var FixtureTestState $state */
@@ -372,25 +363,6 @@ class RecursivePublisherTest extends SapphireTest
         $this->assertSame(RecursivePublisher::CHANGE_DELETED, $changeTypes[$this->getRecordKey($liveParent)]);
     }
 
-    public function testPublishCampaignDoesNotRunHooks(): void
-    {
-        $this->logInWithPermission('ADMIN');
-        $parent = $this->objFromFixture(Subclass::class, 'subclass1_published');
-        $parent->Title = 'Subclass 1 changed';
-        $parent->write();
-        $changeSet = ChangeSet::create();
-        $changeSet->Name = 'Test campaign';
-        $changeSet->IsInferred = false;
-        $changeSet->write();
-        $changeSet->addObject($parent);
-
-        $changeSet->publish();
-
-        $this->assertSame('Subclass 1 changed', $this->getLive($parent)->Title);
-        $this->assertSame([], UpdateChangeTypeExtension::$calls);
-        $this->assertSame([], AfterPublishExtension::$calls);
-    }
-
     public function testPublishRootDeletedInDraft(): void
     {
         $parent = $this->objFromFixture(ParentObject::class, 'parent1');
@@ -502,24 +474,6 @@ class RecursivePublisherTest extends SapphireTest
         $this->assertSame(RecursivePublisher::CHANGE_NONE, $bannerCalls[0]['type']);
     }
 
-    public function testPublishDoesNotRunChangeSetItemHook(): void
-    {
-        $parent = $this->objFromFixture(Subclass::class, 'subclass1_published');
-        $parent->Title = 'Subclass 1 changed';
-        $parent->write();
-
-        $this->publish($parent);
-
-        $this->assertSame(0, ChangeSetItemHookExtension::$calls);
-
-        // Check the extension is applied, so the assertion above can fail
-        $item = ChangeSetItem::create();
-        $item->ObjectClass = $parent->baseClass();
-        $item->ObjectID = $parent->ID;
-        $item->getChangeType();
-        $this->assertSame(1, ChangeSetItemHookExtension::$calls);
-    }
-
     #[DataProvider('provideGetChangeTypeForVersions')]
     public function testGetChangeTypeForVersions(int $draft, int $live, string $expected): void
     {
@@ -547,13 +501,6 @@ class RecursivePublisherTest extends SapphireTest
     private function publish(DataObject $record): void
     {
         $this->assertTrue($record->publishRecursive());
-        $this->assertNoChangeSets();
-    }
-
-    private function assertNoChangeSets(): void
-    {
-        $this->assertSame(0, ChangeSet::get()->count());
-        $this->assertSame(0, ChangeSetItem::get()->count());
     }
 
     /**

@@ -13,7 +13,6 @@ use SilverStripe\Core\Environment;
 use SilverStripe\Core\Extension;
 use SilverStripe\Core\Injector\Injector;
 use SilverStripe\Core\Resettable;
-use SilverStripe\Dev\Deprecation;
 use SilverStripe\Forms\FieldList;
 use SilverStripe\Model\List\ArrayList;
 use SilverStripe\ORM\DataList;
@@ -1858,7 +1857,6 @@ SQL
     {
         $owner = $this->owner;
         $owner->invokeWithExtensions('onBeforeArchive', $this);
-        Deprecation::withSuppressedNotice(fn() => $owner->deleteFromChangeSets());
         // Unpublish without creating deleted version
         $this->suppressDeletedVersion(function () use ($owner) {
             $owner->doUnpublish();
