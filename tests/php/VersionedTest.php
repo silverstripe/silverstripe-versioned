@@ -17,6 +17,7 @@ use SilverStripe\Core\ClassInfo;
 use SilverStripe\Core\Config\Config;
 use SilverStripe\Core\Convert;
 use SilverStripe\Core\Injector\Injector;
+use SilverStripe\Dev\Deprecation;
 use SilverStripe\Dev\SapphireTest;
 use SilverStripe\Dev\TestSession;
 use SilverStripe\Model\List\ArrayList;
@@ -457,7 +458,7 @@ class VersionedTest extends SapphireTest
         );
 
         // "cs1" will now contain 3 item, but "cs2" is unchanged
-        $page1->deleteFromChangeSets();
+        Deprecation::withSuppressedNotice(fn() => $page1->deleteFromChangeSets());
         $this->assertEquals(
             [
                 'Page 2',
@@ -470,7 +471,7 @@ class VersionedTest extends SapphireTest
         );
 
         // Will remove all remaining changes from cs1
-        $page2->deleteFromChangeSets();
+        Deprecation::withSuppressedNotice(fn() => $page2->deleteFromChangeSets());
         $this->assertEquals(0, $cs1->Changes()->count());
 
         // 2a was added explicitly, so isn't automatically removed from cs2

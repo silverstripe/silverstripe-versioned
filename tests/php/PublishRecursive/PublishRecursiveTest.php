@@ -2,6 +2,8 @@
 
 namespace SilverStripe\Versioned\Tests\PublishRecursive;
 
+use PHPUnit\Framework\Attributes\DataProvider;
+use SilverStripe\Core\Config\Config;
 use SilverStripe\Dev\SapphireTest;
 use SilverStripe\i18n\i18n;
 use SilverStripe\ORM\FieldType\DBDatetime;
@@ -38,7 +40,63 @@ class PublishRecursiveTest extends SapphireTest
         SlowDummyObject::class => [
             Versioned::class,
         ],
+        TestPage::class => [
+            PublishHooksExtension::class,
+        ],
     ];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        PublishHooksExtension::reset();
+    }
+
+    public function testPublishRecursiveCreatesInferredChangeSet(): void
+    {
+        Config::modify()->set(RecursivePublishable::class, 'create_inferred_changesets', true);
+        $page = TestPage::create();
+        $page->Title = 'Page';
+        $page->write();
+
+        $this->assertTrue($page->publishRecursive());
+
+        $this->assertTrue($page->isPublished());
+        $this->assertSame(1, ChangeSet::get()->filter('IsInferred', true)->count());
+    }
+
+    public function testPublishRecursiveWithoutInferredChangeSet(): void
+    {
+        Config::modify()->set(RecursivePublishable::class, 'create_inferred_changesets', false);
+        $page = TestPage::create();
+        $page->Title = 'Page';
+        $page->write();
+
+        $this->assertTrue($page->publishRecursive());
+
+        $this->assertTrue($page->isPublished());
+        $this->assertSame(0, ChangeSet::get()->count());
+    }
+
+    #[DataProvider('provideCreateInferredChangeSets')]
+    public function testPublishRecursiveHooks(bool $createInferredChangeSets): void
+    {
+        Config::modify()->set(RecursivePublishable::class, 'create_inferred_changesets', $createInferredChangeSets);
+        $page = TestPage::create();
+        $page->Title = 'Page';
+        $page->write();
+
+        $this->assertTrue($page->publishRecursive());
+
+        $this->assertSame(['before', 'after'], PublishHooksExtension::$calls);
+    }
+
+    public static function provideCreateInferredChangeSets(): array
+    {
+        return [
+            'inferred ChangeSet' => [true],
+            'no ChangeSet' => [false],
+        ];
+    }
 
     /**
      * This test validates consistent timestamps of versions created by publish recursive in an object hierarchy
@@ -47,8 +105,10 @@ class PublishRecursiveTest extends SapphireTest
      *
      * @throws ValidationException
      */
-    public function testPublishRecursiveVersionTiming()
+    #[DataProvider('provideCreateInferredChangeSets')]
+    public function testPublishRecursiveVersionTiming(bool $createInferredChangeSets): void
     {
+        Config::modify()->set(RecursivePublishable::class, 'create_inferred_changesets', $createInferredChangeSets);
         /** @var SlowDummyObject|Versioned $object */
         $object = SlowDummyObject::create();
         $object->Title = 'Slow Object';
@@ -105,6 +165,7 @@ class PublishRecursiveTest extends SapphireTest
         string $title,
         string $expectedTitleSnippet
     ): void {
+        Config::modify()->set(RecursivePublishable::class, 'create_inferred_changesets', true);
         i18n::with_locale($locale, function () use ($title, $expectedTitleSnippet): void {
             $page = TestPage::create();
             $page->Title = $title;
