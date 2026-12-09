@@ -1857,7 +1857,6 @@ SQL
     {
         $owner = $this->owner;
         $owner->invokeWithExtensions('onBeforeArchive', $this);
-        $owner->deleteFromChangeSets();
         // Unpublish without creating deleted version
         $this->suppressDeletedVersion(function () use ($owner) {
             $owner->doUnpublish();

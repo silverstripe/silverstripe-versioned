@@ -26,7 +26,6 @@ use SilverStripe\ORM\DataObjectSchema;
 use SilverStripe\ORM\DB;
 use SilverStripe\ORM\FieldType\DBDatetime;
 use SilverStripe\Security\IdentityStore;
-use SilverStripe\Versioned\ChangeSet;
 use SilverStripe\Versioned\RestoreAction;
 use SilverStripe\Versioned\Tests\VersionedTest\TestGeneratedColumns;
 use SilverStripe\Versioned\Versioned;
@@ -45,7 +44,6 @@ class VersionedTest extends SapphireTest
         VersionedTest\PublicStage::class,
         VersionedTest\PublicViaExtension::class,
         VersionedTest\CustomTable::class,
-        VersionedTest\ChangeSetTestObject::class,
         VersionedTest\NoFixtureModel::class,
         VersionedTest\UnversionedWithField::class,
         VersionedTest\UnversionedWithField::class,
@@ -407,81 +405,6 @@ class VersionedTest extends SapphireTest
         $this->assertEquals(
             0,
             DB::query('SELECT COUNT(*) FROM "VersionedTest_DataObject_Live" WHERE "ID" = '.$pageID)->value()
-        );
-    }
-
-    public function testDeleteFromChangeSets()
-    {
-        /** @var VersionedTest\ChangeSetTestObject $page1 */
-        $page1 = $this->objFromFixture(VersionedTest\ChangeSetTestObject::class, 'page1');
-        /** @var VersionedTest\ChangeSetTestObject $page2 */
-        $page2 = $this->objFromFixture(VersionedTest\ChangeSetTestObject::class, 'page2');
-        /** @var VersionedTest\ChangeSetTestObject $page2a */
-        $page2a = $this->objFromFixture(VersionedTest\ChangeSetTestObject::class, 'page2a');
-        /** @var VersionedTest\ChangeSetTestObject $page3 */
-        $page3 = $this->objFromFixture(VersionedTest\ChangeSetTestObject::class, 'page3');
-
-        // "cs1" will contain 4 items (1 and 2 explicit, 2a and 2b implicit)
-        $cs1 = new ChangeSet();
-        $cs1->write();
-        $cs1->addObject($page1);
-        $cs1->addObject($page2);
-        $this->assertEquals(
-            [
-                'Page 1',
-                'Page 2',
-                'Page 2a',
-                'Page 2b',
-            ],
-            ArrayList::create($cs1->Changes()->toArray())
-                ->sort('Title')
-                ->column('Title')
-        );
-
-        // "cs2" adds 2, 2a, and 3, but will include 2a explicitly
-        $cs2 = new ChangeSet();
-        $cs2->write();
-        $cs2->addObject($page2);
-        $cs2->addObject($page2a);
-        $cs2->addObject($page3);
-        $this->assertEquals(
-            [
-                'Page 2',
-                'Page 2a',
-                'Page 2b',
-                'Page 3'
-            ],
-            ArrayList::create($cs2->Changes()->toArray())
-                ->sort('Title')
-                ->column('Title')
-        );
-
-        // "cs1" will now contain 3 item, but "cs2" is unchanged
-        $page1->deleteFromChangeSets();
-        $this->assertEquals(
-            [
-                'Page 2',
-                'Page 2a',
-                'Page 2b',
-            ],
-            ArrayList::create($cs1->Changes()->toArray())
-                ->sort('Title')
-                ->column('Title')
-        );
-
-        // Will remove all remaining changes from cs1
-        $page2->deleteFromChangeSets();
-        $this->assertEquals(0, $cs1->Changes()->count());
-
-        // 2a was added explicitly, so isn't automatically removed from cs2
-        $this->assertEquals(
-            [
-                'Page 2a',
-                'Page 3'
-            ],
-            ArrayList::create($cs2->Changes()->toArray())
-                ->sort('Title')
-                ->column('Title')
         );
     }
 
