@@ -4,10 +4,9 @@ namespace SilverStripe\Versioned;
 
 use BadMethodCallException;
 use InvalidArgumentException;
-use LogicException;
 use SilverStripe\Assets\Thumbnail;
 use SilverStripe\Control\Controller;
-use SilverStripe\Model\List\ArrayList;
+use SilverStripe\Dev\Deprecation;
 use SilverStripe\ORM\CMSPreviewable;
 use SilverStripe\ORM\DataList;
 use SilverStripe\ORM\DataObject;
@@ -31,6 +30,8 @@ use SilverStripe\Security\Security;
  * @method DataObject Object()
  * @method ManyManyList<ChangeSetItem> ReferencedBy()
  * @method ManyManyList<ChangeSetItem> References()
+ *
+ * @deprecated 6.4.0 Will be moved to silverstripe/campaign-admin in a future major release
  */
 class ChangeSetItem extends DataObject implements Thumbnail
 {
@@ -39,14 +40,26 @@ class ChangeSetItem extends DataObject implements Thumbnail
 
     const IMPLICITLY = 'implicitly';
 
-    /** Represents an object deleted */
-    const CHANGE_DELETED = 'deleted';
+    /**
+     * Represents an object deleted
+     *
+     * @deprecated 6.4.0 Use RecursivePublisher::CHANGE_DELETED instead
+     */
+    const CHANGE_DELETED = RecursivePublisher::CHANGE_DELETED;
 
-    /** Represents an object which was modified */
-    const CHANGE_MODIFIED = 'modified';
+    /**
+     * Represents an object which was modified
+     *
+     * @deprecated 6.4.0 Use RecursivePublisher::CHANGE_MODIFIED instead
+     */
+    const CHANGE_MODIFIED = RecursivePublisher::CHANGE_MODIFIED;
 
-    /** Represents an object added */
-    const CHANGE_CREATED = 'created';
+    /**
+     * Represents an object added
+     *
+     * @deprecated 6.4.0 Use RecursivePublisher::CHANGE_CREATED instead
+     */
+    const CHANGE_CREATED = RecursivePublisher::CHANGE_CREATED;
 
     private static $table_name = 'ChangeSetItem';
 
@@ -54,8 +67,10 @@ class ChangeSetItem extends DataObject implements Thumbnail
      * Represents that an object has not yet been changed, but
      * should be included in this changeset as soon as any changes exist.
      * Also used for unversioned objects that have no non-recursive publish.
+     *
+     * @deprecated 6.4.0 Use RecursivePublisher::CHANGE_NONE instead
      */
-    const CHANGE_NONE = 'none';
+    const CHANGE_NONE = RecursivePublisher::CHANGE_NONE;
 
     private static $db = [
         'VersionBefore' => 'Int',
@@ -82,6 +97,16 @@ class ChangeSetItem extends DataObject implements Thumbnail
             'columns' => ['ObjectID', 'ObjectClass', 'ChangeSetID'],
         ]
     ];
+
+    public function __construct($record = [], $creationType = DataObject::CREATE_OBJECT, $queryParams = [])
+    {
+        Deprecation::withSuppressedNotice(fn() => Deprecation::notice(
+            '6.4.0',
+            'Will be moved to silverstripe/campaign-admin in a future major release',
+            Deprecation::SCOPE_CLASS
+        ));
+        parent::__construct($record, $creationType, $queryParams);
+    }
 
     protected function onBeforeWrite()
     {
@@ -151,16 +176,7 @@ class ChangeSetItem extends DataObject implements Thumbnail
             );
         }
 
-        // Version comparisons
-        if ($draftVersion == $liveVersion) {
-            $type = ChangeSetItem::CHANGE_NONE;
-        } elseif (!$liveVersion) {
-            $type = ChangeSetItem::CHANGE_CREATED;
-        } elseif (!$draftVersion) {
-            $type = ChangeSetItem::CHANGE_DELETED;
-        } else {
-            $type = ChangeSetItem::CHANGE_MODIFIED;
-        }
+        $type = RecursivePublisher::singleton()->getChangeTypeForVersions($draftVersion, $liveVersion);
         $this->extend('updateChangeType', $type, $draftVersion, $liveVersion);
         return $type;
     }
@@ -215,38 +231,11 @@ class ChangeSetItem extends DataObject implements Thumbnail
      */
     public function findReferenced()
     {
-        $liveRecord = $this->getObjectInStage(Versioned::LIVE);
-
-        // For unversioned objects, simply return all owned objects
-        if (!$this->isVersioned()) {
-            return $liveRecord->findOwned();
-        }
-
-        // If we have deleted this record, recursively delete live objects on publish
-        if ($this->getChangeType() === ChangeSetItem::CHANGE_DELETED) {
-            if (!$liveRecord) {
-                return ArrayList::create();
-            }
-            return $liveRecord->findCascadeDeletes(true);
-        }
-
-        // If changed on stage, include all owned objects for publish
-        $draftRecord = $this->getObjectInStage(Versioned::DRAFT);
-        if (!$draftRecord) {
-            return ArrayList::create();
-        }
-        $references = $draftRecord->findOwned();
-
-        // When publishing, use cascade_deletes to partially unpublished sets
-        if ($liveRecord) {
-            foreach ($liveRecord->findCascadeDeletes(true) as $next) {
-                /** @var Versioned|DataObject $next */
-                if ($next->hasExtension(Versioned::class) && $next->hasStages() && $next->isOnLiveOnly()) {
-                    $this->mergeRelatedObject($references, ArrayList::create(), $next);
-                }
-            }
-        }
-        return $references;
+        return RecursivePublisher::singleton()->findReferenced(
+            $this->ObjectClass,
+            (int) $this->ObjectID,
+            $this->getChangeType()
+        );
     }
 
     /**
@@ -289,34 +278,17 @@ class ChangeSetItem extends DataObject implements Thumbnail
 
         // Enact change
         $changeType = $this->getChangeType();
-        switch ($changeType) {
-            case static::CHANGE_NONE: {
-                break;
-            }
-            case static::CHANGE_DELETED: {
-                // Non-recursive delete
-                $object = $this->getObjectInStage(Versioned::LIVE);
-                $object->deleteFromStage(Versioned::LIVE);
-                break;
-            }
-            case static::CHANGE_MODIFIED:
-            case static::CHANGE_CREATED: {
-                // Non-recursive publish
-                $object = $this->getObjectInStage(Versioned::DRAFT);
-                $object->publishSingle();
+        RecursivePublisher::singleton()->enactChange($this->ObjectClass, (int) $this->ObjectID, $changeType);
 
-                // Point after version to the published version actually created, not the
-                // version copied from draft.
-                $this->VersionAfter = Versioned::get_versionnumber_by_stage(
-                    $this->ObjectClass,
-                    Versioned::LIVE,
-                    $this->ObjectID,
-                    false
-                );
-                break;
-            }
-            default:
-                throw new LogicException("Invalid change type: {$changeType}");
+        // Point after version to the published version actually created, not the
+        // version copied from draft.
+        if ($changeType === static::CHANGE_MODIFIED || $changeType === static::CHANGE_CREATED) {
+            $this->VersionAfter = Versioned::get_versionnumber_by_stage(
+                $this->ObjectClass,
+                Versioned::LIVE,
+                $this->ObjectID,
+                false
+            );
         }
 
         $this->write();

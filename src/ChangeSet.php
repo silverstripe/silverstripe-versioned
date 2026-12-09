@@ -6,6 +6,7 @@ use BadMethodCallException;
 use Exception;
 use SilverStripe\Assets\File;
 use SilverStripe\CMS\Model\SiteTree;
+use SilverStripe\Dev\Deprecation;
 use SilverStripe\Forms\FieldList;
 use SilverStripe\Forms\ReadonlyField;
 use SilverStripe\Forms\TabSet;
@@ -34,6 +35,8 @@ use SilverStripe\Security\Security;
  * @method HasManyList<ChangeSetItem> Changes()
  * @method Member Owner()
  * @method Member Publisher()
+ *
+ * @deprecated 6.4.0 Will be moved to silverstripe/campaign-admin in a future major release
  */
 class ChangeSet extends DataObject
 {
@@ -125,6 +128,16 @@ class ChangeSet extends DataObject
     private static $required_permission = [
         'CMS_ACCESS_LeftAndMain'
     ];
+
+    public function __construct($record = [], $creationType = DataObject::CREATE_OBJECT, $queryParams = [])
+    {
+        Deprecation::withSuppressedNotice(fn() => Deprecation::notice(
+            '6.4.0',
+            'Will be moved to silverstripe/campaign-admin in a future major release',
+            Deprecation::SCOPE_CLASS
+        ));
+        parent::__construct($record, $creationType, $queryParams);
+    }
 
     /**
      * Publish this changeset, then closes it.
