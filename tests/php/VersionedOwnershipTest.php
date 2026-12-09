@@ -16,7 +16,10 @@ use SilverStripe\ORM\DataObject;
 use SilverStripe\ORM\FieldType\DBDatetime;
 use SilverStripe\Dev\SapphireTest;
 use DateTime;
+use PHPUnit\Framework\Attributes\DataProvider;
+use SilverStripe\Core\Config\Config;
 use SilverStripe\Dev\State\FixtureTestState;
+use SilverStripe\Versioned\RecursivePublishable;
 
 /**
  * Tests ownership API of versioned DataObjects
@@ -311,8 +314,11 @@ class VersionedOwnershipTest extends SapphireTest
     /**
      * Test that objects are correctly published recursively
      */
-    public function testRecursivePublish()
+    #[DataProvider('provideCreateInferredChangeSets')]
+    public function testRecursivePublish(bool $createInferredChangeSets): void
     {
+        Config::modify()->set(RecursivePublishable::class, 'create_inferred_changesets', $createInferredChangeSets);
+
         /** @var VersionedOwnershipTest\Subclass $parent */
         $parent = $this->objFromFixture(VersionedOwnershipTest\Subclass::class, 'subclass1_published');
         $parentID = $parent->ID;
@@ -370,6 +376,12 @@ class VersionedOwnershipTest extends SapphireTest
             ->byID($banner2ID);
         $this->assertEmpty($banner2Live->PageID);
 
+        if (!$createInferredChangeSets) {
+            $this->assertSame(0, ChangeSet::get()->count());
+            $this->assertSame(0, ChangeSetItem::get()->count());
+            return;
+        }
+
         // Test that a changeset was created
         /** @var ChangeSet $changeset */
         $changeset = ChangeSet::get()->orderBy('"ChangeSet"."ID" DESC')->first();
@@ -414,8 +426,11 @@ class VersionedOwnershipTest extends SapphireTest
     /**
      * Test that unversioned objects that own versioned items can be published
      */
-    public function testUnversionedPublish()
+    #[DataProvider('provideCreateInferredChangeSets')]
+    public function testUnversionedPublish(bool $createInferredChangeSets): void
     {
+        Config::modify()->set(RecursivePublishable::class, 'create_inferred_changesets', $createInferredChangeSets);
+
         /** @var VersionedOwnershipTest\UnversionedOwner $unversioned1 */
         $unversioned1 = $this->objFromFixture(VersionedOwnershipTest\UnversionedOwner::class, 'unversioned1');
         /** @var VersionedOwnershipTest\OwnedByUnversioned $book1 */
@@ -452,6 +467,12 @@ class VersionedOwnershipTest extends SapphireTest
         $book3Live = Versioned::get_by_stage(VersionedOwnershipTest\OwnedByUnversioned::class, Versioned::LIVE)
             ->byID($book3ID);
         $this->assertEmpty($book3Live->ParentID);
+
+        if (!$createInferredChangeSets) {
+            $this->assertSame(0, ChangeSet::get()->count());
+            $this->assertSame(0, ChangeSetItem::get()->count());
+            return;
+        }
 
         // Test that a changeset was created
         /** @var ChangeSet $changeset */
@@ -492,6 +513,14 @@ class VersionedOwnershipTest extends SapphireTest
             [[ 'ObjectID' => $book3ID, 'ObjectClass' => $book3->baseClass() ]],
             $changeset->Changes()
         );
+    }
+
+    public static function provideCreateInferredChangeSets(): array
+    {
+        return [
+            'inferred ChangeSet' => [true],
+            'no ChangeSet' => [false],
+        ];
     }
 
     /**
